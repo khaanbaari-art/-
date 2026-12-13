@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "حسابداری پارکینگ",
+    "slug": "parking-hisab",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.khaanbaari.parkinghisab",
+      "versionCode": 1,
+      "permissions": ["READ_MEDIA_IMAGES"]
+    },
+    "plugins": ["expo-sqlite"],
+    "extra": {
+      "appPurpose": "Offline-first parking accounting"
+    }
+  }
+}
