@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -85,6 +85,7 @@ export default function App() {
       await reload();setModal(false);
     }catch(e){Alert.alert('ذخیره نشد',String(e));}
   };
+  const shareRecord = async r=>{try{await Share.share({message:'حسابداری پارکینگ\\nنوع: '+label(r.type)+'\\nموضوع: '+r.category+'\\nتاریخ: '+r.date+'\\nمبلغ: '+fmt(r.amount)+' افغانی\\nتوضیحات: '+(r.note||'ندارد')});}catch(e){Alert.alert('اشتراک‌گذاری ناموفق',String(e));}};
   const editRecord = r=>{setEditing(r);setKind(r.type);setDate(r.date);setAmount(String(r.amount));setCategory(r.category);setNote(r.note||'');setModal(true);};
   const openCategory = (name=null)=>{setCatEditing(name);setCatName(name||'');setCatModal(true);};
   const saveCategory = async()=>{
@@ -151,7 +152,7 @@ export default function App() {
       <Text style={s.section}>ثبت سریع معاملات</Text>
       <View style={s.actions}>{TYPES.map(t=><Pressable key={t.key} style={[s.action,{borderColor:t.color}]} onPress={()=>openNew(t.key)}><Text style={[s.actionPlus,{color:t.color}]}>＋</Text><Text style={s.actionText}>{t.label}</Text></Pressable>)}</View>
       <Text style={s.section}>آخرین معاملات</Text>
-      {records.slice(0,5).map(r=><RecordRow key={r.id} item={r} onPress={()=>editRecord(r)}/>)}
+      {records.slice(0,5).map(r=><RecordRow key={r.id} item={r} onPress={()=>editRecord(r)} onShare={()=>shareRecord(r)}/>)}
       {!records.length&&<Empty/>}
       <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable><Pressable style={s.secondary} onPress={()=>openCategory()}><Text style={s.secondaryText}>مدیریت دسته‌بندی‌ها</Text></Pressable>
     </ScrollView>:tab==='reports'?<ScrollView contentContainerStyle={s.page}>
@@ -162,7 +163,7 @@ export default function App() {
       <Text style={s.section}>{tab==='incomeList'?'فهرست درآمدها':tab==='expenseList'?'فهرست مصارف':tab==='exchange'?'معاملات صرافی':'تمام معاملات'}</Text>
       <TextInput style={s.search} value={search} onChangeText={setSearch} placeholder="جستجو در تاریخ، موضوع و توضیحات…" placeholderTextColor="#8b9993"/>
       <Text style={s.summary}>تعداد: {fmt(filtered.length)}   |   مجموع: {fmt(filtered.reduce((a,r)=>a+r.amount,0))} افغانی</Text>
-      <FlatList data={filtered} keyExtractor={r=>String(r.id)} renderItem={({item})=><RecordRow item={item} onPress={()=>editRecord(item)} onLongPress={()=>deleteRecord(item)}/>} ListEmptyComponent={<Empty/>} contentContainerStyle={{paddingBottom:30}}/>
+      <FlatList data={filtered} keyExtractor={r=>String(r.id)} renderItem={({item})=><RecordRow item={item} onPress={()=>editRecord(item)} onLongPress={()=>deleteRecord(item)} onShare={()=>shareRecord(item)}/>} ListEmptyComponent={<Empty/>} contentContainerStyle={{paddingBottom:30}}/>
       <Text style={s.hint}>برای ویرایش یک معامله را لمس کنید؛ برای حذف آن را نگه دارید.</Text>
     </View>}
     <View style={s.nav}>{[{key:'home',icon:'⌂',name:'اصلی'},{key:'incomeList',icon:'↗',name:'درآمد'},{key:'expenseList',icon:'↘',name:'مصارف'},{key:'exchange',icon:'⇄',name:'صرافی'},{key:'allList',icon:'☷',name:'همه'},{key:'reports',icon:'▤',name:'گزارش'}].map(n=><Pressable key={n.key} onPress={()=>{setTab(n.key);setSearch('');}} style={s.navItem}><Text style={[s.navIcon,tab===n.key&&s.navActive]}>{n.icon}</Text><Text style={[s.navText,tab===n.key&&s.navActive]}>{n.name}</Text></Pressable>)}</View>
@@ -188,7 +189,7 @@ function label(type){return TYPES.find(t=>t.key===type)?.label||type;}
 function esc(v){return String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function Balance({title,amount,icon}){return <View style={s.balance}><Text style={s.balanceIcon}>{icon}</Text><Text style={s.balanceTitle}>{title}</Text><Text style={s.balanceAmount}>{fmt(amount)} <Text style={s.afn}>AFN</Text></Text></View>;}
 function Stat({title,value,color}){return <View style={s.stat}><Text style={s.statTitle}>{title}</Text><Text style={[s.statValue,{color}]}>{fmt(value)}</Text></View>;}
-function RecordRow({item,onPress,onLongPress}){const t=TYPES.find(x=>x.key===item.type)||TYPES[0];return <Pressable onPress={onPress} onLongPress={onLongPress} style={s.record}><View style={[s.recordDot,{backgroundColor:t.color}]}/><View style={s.recordMain}><Text style={s.rowTitle}>{item.category} · {t.label}</Text><Text style={s.rowSub}>{item.date}{item.note?' · '+item.note:''}</Text></View><Text style={[s.recordAmount,{color:t.color}]}>{fmt(item.amount)}</Text></Pressable>;}
+function RecordRow({item,onPress,onLongPress,onShare}){const t=TYPES.find(x=>x.key===item.type)||TYPES[0];return <View style={s.record}><Pressable onPress={onPress} onLongPress={onLongPress} style={{flexDirection:'row',alignItems:'center',gap:10,flex:1}}><View style={[s.recordDot,{backgroundColor:t.color}]}/><View style={s.recordMain}><Text style={s.rowTitle}>{item.category} · {t.label}</Text><Text style={s.rowSub}>{item.date}{item.note?' · '+item.note:''}</Text></View><Text style={[s.recordAmount,{color:t.color}]}>{fmt(item.amount)}</Text></Pressable>{onShare&&<Pressable onPress={onShare} style={{paddingHorizontal:8,paddingVertical:5}}><Text style={{fontSize:18,color:'#3478c8'}}>↗</Text></Pressable>}</View>;}
 function ReportLine({title,value}){return <View style={s.reportLine}><Text style={s.reportTitle}>{title}</Text><Text style={s.reportValue}>{fmt(value)} AFN</Text></View>;}
 function Empty(){return <View style={s.empty}><Text style={s.emptyIcon}>📋</Text><Text style={s.emptyText}>هنوز معامله‌ای ثبت نشده است.</Text></View>;}
 
