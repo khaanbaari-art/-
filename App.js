@@ -27,6 +27,9 @@ export default function App() {
   const [note,setNote] = useState('');
   const [search,setSearch] = useState('');
   const [editing,setEditing] = useState(null);
+  const [catModal,setCatModal] = useState(false);
+  const [catName,setCatName] = useState('');
+  const [catEditing,setCatEditing] = useState(null);
   const [period,setPeriod] = useState('all');
 
   useEffect(() => {
@@ -80,6 +83,16 @@ export default function App() {
     }catch(e){Alert.alert('ذخیره نشد',String(e));}
   };
   const editRecord = r=>{setEditing(r);setKind(r.type);setDate(r.date);setAmount(String(r.amount));setCategory(r.category);setNote(r.note||'');setModal(true);};
+  const openCategory = (name=null)=>{setCatEditing(name);setCatName(name||'');setCatModal(true);};
+  const saveCategory = async()=>{
+    const name=catName.trim();if(!name){Alert.alert('نام لازم است','نام دسته‌بندی را وارد کنید.');return;}
+    try{
+      if(catEditing){await db.runAsync('UPDATE categories SET name=? WHERE name=?',name,catEditing);await db.runAsync('UPDATE transactions SET category=? WHERE category=?',name,catEditing);}
+      else await db.runAsync('INSERT OR IGNORE INTO categories(name) VALUES (?)',name);
+      await reload();setCatModal(false);
+    }catch(e){Alert.alert('ذخیره نشد',String(e));}
+  };
+  const removeCategory = name=>Alert.alert('حذف دسته‌بندی','دسته‌بندی از فهرست انتخاب حذف شود؟ معاملات قبلی حفظ می‌شوند.',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM categories WHERE name=?',name);await reload();}}]);
   const deleteRecord = r=>Alert.alert('حذف معامله','این معامله برای همیشه حذف شود؟',[{text:'انصراف',style:'cancel'},{text:'حذف',style:'destructive',onPress:async()=>{await db.runAsync('DELETE FROM transactions WHERE id=?',r.id);await reload();}}]);
   const addCategory = ()=>Alert.prompt ? Alert.prompt('دسته‌بندی تازه','نام دسته‌بندی را بنویسید',async v=>{if(v?.trim()){await db.runAsync('INSERT OR IGNORE INTO categories(name) VALUES (?)',v.trim());await reload();setCategory(v.trim());}}) : Alert.alert('افزودن دسته‌بندی','برای افزودن دسته‌بندی، نام را در فیلد موضوع وارد و معامله را ذخیره کنید.');
   const filtered = records.filter(r=>{
@@ -137,7 +150,7 @@ export default function App() {
       <Text style={s.section}>آخرین معاملات</Text>
       {records.slice(0,5).map(r=><RecordRow key={r.id} item={r} onPress={()=>editRecord(r)}/>)}
       {!records.length&&<Empty/>}
-      <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable>
+      <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable><Pressable style={s.secondary} onPress={()=>openCategory()}><Text style={s.secondaryText}>مدیریت دسته‌بندی‌ها</Text></Pressable>
     </ScrollView>:tab==='reports'?<ScrollView contentContainerStyle={s.page}>
       <Text style={s.section}>گزارش کل حساب</Text><View style={s.chips}>{[{key:'all',label:'همه'},{key:'day',label:'روزانه'},{key:'week',label:'هفتگی'},{key:'month',label:'ماهانه'},{key:'year',label:'سالانه'}].map(p=><Pressable key={p.key} onPress={()=>setPeriod(p.key)} style={[s.chip,period===p.key&&s.chipSelected]}><Text style={[s.chipText,period===p.key&&{color:'#fff'}]}>{p.label}</Text></Pressable>)}</View><View style={s.reportCard}><ReportLine title="مجموع درآمد" value={totals.income}/><ReportLine title="مجموع مصارف" value={totals.expense}/><ReportLine title="فایده خالص" value={totals.profit}/><ReportLine title="پرداخت به صرافی" value={totals.out}/><ReportLine title="دریافت از صرافی" value={totals.inn}/><ReportLine title="صندوق نقدی" value={totals.cash}/><ReportLine title="موجودی نزد صرافی" value={totals.exchange}/><ReportLine title="موجودی کل" value={totals.total}/></View>
       <Text style={s.section}>گزارش دسته‌بندی درآمد و مصارف</Text>{[...new Set(records.filter(r=>r.type==='income'||r.type==='expense').map(r=>r.category))].map(c=>{const inc=records.filter(r=>r.category===c&&r.type==='income').reduce((a,r)=>a+r.amount,0);const exp=records.filter(r=>r.category===c&&r.type==='expense').reduce((a,r)=>a+r.amount,0);return <View key={c} style={s.reportCard}><Text style={s.rowTitle}>{c}</Text><ReportLine title="درآمد" value={inc}/><ReportLine title="مصارف" value={exp}/></View>;})}
@@ -150,7 +163,7 @@ export default function App() {
       <Text style={s.hint}>برای ویرایش یک معامله را لمس کنید؛ برای حذف آن را نگه دارید.</Text>
     </View>}
     <View style={s.nav}>{[{key:'home',icon:'⌂',name:'اصلی'},{key:'incomeList',icon:'↗',name:'درآمد'},{key:'expenseList',icon:'↘',name:'مصارف'},{key:'exchange',icon:'⇄',name:'صرافی'},{key:'allList',icon:'☷',name:'همه'},{key:'reports',icon:'▤',name:'گزارش'}].map(n=><Pressable key={n.key} onPress={()=>{setTab(n.key);setSearch('');}} style={s.navItem}><Text style={[s.navIcon,tab===n.key&&s.navActive]}>{n.icon}</Text><Text style={[s.navText,tab===n.key&&s.navActive]}>{n.name}</Text></Pressable>)}</View>
-    <Modal visible={modal} animationType="slide" transparent onRequestClose={()=>setModal(false)}>
+    <Modal visible={catModal} animationType="slide" transparent onRequestClose={()=>setCatModal(false)}><View style={s.modalWrap}><View style={s.modal}><View style={s.modalHead}><Text style={s.modalTitle}>مدیریت دسته‌بندی‌ها</Text><Pressable onPress={()=>setCatModal(false)}><Text style={s.close}>✕</Text></Pressable></View><TextInput style={s.input} value={catName} onChangeText={setCatName} placeholder="نام دسته‌بندی جدید یا ویرایش"/><Pressable style={s.primary} onPress={saveCategory}><Text style={s.primaryText}>{catEditing?'ذخیره تغییر':'افزودن دسته‌بندی'}</Text></Pressable>{categories.map(name=><View key={name} style={s.record}><Text style={[s.rowTitle,{flex:1}]}>{name}</Text><Pressable onPress={()=>openCategory(name)}><Text style={{color:'#286bb0',fontWeight:'800',padding:8}}>ویرایش</Text></Pressable><Pressable onPress={()=>removeCategory(name)}><Text style={{color:'#c64d43',fontWeight:'800',padding:8}}>حذف</Text></Pressable></View>)}</View></View></Modal><Modal visible={modal} animationType="slide" transparent onRequestClose={()=>setModal(false)}>
       <KeyboardAvoidingView style={s.modalWrap} behavior={Platform.OS==='ios'?'padding':undefined}><View style={s.modal}>
         <View style={s.modalHead}><Text style={s.modalTitle}>{editing?'ویرایش معامله':'ثبت معامله جدید'}</Text><Pressable onPress={()=>setModal(false)}><Text style={s.close}>✕</Text></Pressable></View>
         <ScrollView keyboardShouldPersistTaps="handled">
