@@ -3,6 +3,7 @@ import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Safe
 import * as SQLite from 'expo-sqlite';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import moment from 'moment-jalaali';
 
@@ -78,6 +79,32 @@ export default function App() {
   const createBackup = async()=>{
     try{const json=JSON.stringify({app:'Parking Hisab',version:1,createdAt:new Date().toISOString(),transactions:records,categories},null,2);const path=FileSystem.documentDirectory+'parking-hisab-backup-'+moment().format('jYYYYjMMjDD')+'.json';await FileSystem.writeAsStringAsync(path,json);if(await Sharing.isAvailableAsync())await Sharing.shareAsync(path,{mimeType:'application/json',dialogTitle:'پشتیبان حسابداری پارکینگ'});else Alert.alert('ذخیره شد',path);}catch(e){Alert.alert('پشتیبان‌گیری ناموفق',String(e));}
   };
+  const restoreBackup = async()=>{
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({type:'application/json',copyToCacheDirectory:true});
+      if(picked.canceled || !picked.assets?.[0]?.uri) return;
+      const raw = await FileSystem.readAsStringAsync(picked.assets[0].uri);
+      const data = JSON.parse(raw);
+      if(!Array.isArray(data.transactions)) throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+      Alert.alert('بازیابی پشتیبان','اطلاعات فعلی با اطلاعات فایل پشتیبان جایگزین می‌شود. ادامه می‌دهید؟',[
+        {text:'انصراف',style:'cancel'},
+        {text:'بازیابی',style:'destructive',onPress:async()=>{
+          try {
+            await db.withTransactionAsync(async()=>{
+              await db.runAsync('DELETE FROM transactions');
+              await db.runAsync('DELETE FROM categories');
+              for(const r of data.transactions){
+                if(!['income','expense','transfer_out','transfer_in'].includes(r.type) || !r.date || !r.category || !(Number(r.amount)>0)) continue;
+                await db.runAsync('INSERT INTO transactions(type,date,category,amount,note) VALUES(?,?,?,?,?)',r.type,String(r.date),String(r.category),Math.round(Number(r.amount)),String(r.note||''));
+              }
+              for(const name of (Array.isArray(data.categories)?data.categories:[])) await db.runAsync('INSERT OR IGNORE INTO categories(name) VALUES (?)',String(name));
+            });
+            await reload();Alert.alert('موفق','بازیابی اطلاعات انجام شد.');
+          } catch(e){Alert.alert('بازیابی ناموفق',String(e));}
+        }}
+      ]);
+    } catch(e){Alert.alert('فایل نامعتبر',String(e));}
+  };
   const exportPdf = async()=>{
     try{
       const rows=records.map(r=>'<tr><td>'+r.date+'</td><td>'+label(r.type)+'</td><td>'+esc(r.category)+'</td><td>'+fmt(r.amount)+'</td><td>'+esc(r.note||'')+'</td></tr>').join('');
@@ -98,11 +125,11 @@ export default function App() {
       <Text style={s.section}>آخرین معاملات</Text>
       {records.slice(0,5).map(r=><RecordRow key={r.id} item={r} onPress={()=>editRecord(r)}/>)}
       {!records.length&&<Empty/>}
-      <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View>
+      <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable>
     </ScrollView>:tab==='reports'?<ScrollView contentContainerStyle={s.page}>
       <Text style={s.section}>گزارش کل حساب</Text><View style={s.reportCard}><ReportLine title="مجموع درآمد" value={totals.income}/><ReportLine title="مجموع مصارف" value={totals.expense}/><ReportLine title="فایده خالص" value={totals.profit}/><ReportLine title="پرداخت به صرافی" value={totals.out}/><ReportLine title="دریافت از صرافی" value={totals.inn}/><ReportLine title="صندوق نقدی" value={totals.cash}/><ReportLine title="موجودی نزد صرافی" value={totals.exchange}/><ReportLine title="موجودی کل" value={totals.total}/></View>
       <Text style={s.section}>گزارش دسته‌بندی درآمد و مصارف</Text>{[...new Set(records.filter(r=>r.type==='income'||r.type==='expense').map(r=>r.category))].map(c=>{const inc=records.filter(r=>r.category===c&&r.type==='income').reduce((a,r)=>a+r.amount,0);const exp=records.filter(r=>r.category===c&&r.type==='expense').reduce((a,r)=>a+r.amount,0);return <View key={c} style={s.reportCard}><Text style={s.rowTitle}>{c}</Text><ReportLine title="درآمد" value={inc}/><ReportLine title="مصارف" value={exp}/></View>;})}
-      <Pressable style={s.primary} onPress={exportPdf}><Text style={s.primaryText}>تهیه گزارش PDF</Text></Pressable>
+      <Pressable style={s.primary} onPress={exportPdf}><Text style={s.primaryText}>تهیه گزارش PDF</Text></Pressable><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>ساخت فایل پشتیبان</Text></Pressable><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable>
     </ScrollView>:<View style={s.page}>
       <Text style={s.section}>{tab==='incomeList'?'فهرست درآمدها':tab==='expenseList'?'فهرست مصارف':tab==='exchange'?'معاملات صرافی':'تمام معاملات'}</Text>
       <TextInput style={s.search} value={search} onChangeText={setSearch} placeholder="جستجو در تاریخ، موضوع و توضیحات…" placeholderTextColor="#8b9993"/>
@@ -110,7 +137,7 @@ export default function App() {
       <FlatList data={filtered} keyExtractor={r=>String(r.id)} renderItem={({item})=><RecordRow item={item} onPress={()=>editRecord(item)} onLongPress={()=>deleteRecord(item)}/>} ListEmptyComponent={<Empty/>} contentContainerStyle={{paddingBottom:30}}/>
       <Text style={s.hint}>برای ویرایش یک معامله را لمس کنید؛ برای حذف آن را نگه دارید.</Text>
     </View>}
-    <View style={s.nav}>{[{key:'home',icon:'⌂',name:'اصلی'},{key:'incomeList',icon:'↗',name:'درآمد'},{key:'expenseList',icon:'↘',name:'مصارف'},{key:'exchange',icon:'⇄',name:'صرافی'},{key:'reports',icon:'▤',name:'گزارش'}].map(n=><Pressable key={n.key} onPress={()=>{setTab(n.key);setSearch('');}} style={s.navItem}><Text style={[s.navIcon,tab===n.key&&s.navActive]}>{n.icon}</Text><Text style={[s.navText,tab===n.key&&s.navActive]}>{n.name}</Text></Pressable>)}</View>
+    <View style={s.nav}>{[{key:'home',icon:'⌂',name:'اصلی'},{key:'incomeList',icon:'↗',name:'درآمد'},{key:'expenseList',icon:'↘',name:'مصارف'},{key:'exchange',icon:'⇄',name:'صرافی'},{key:'allList',icon:'☷',name:'همه'},{key:'reports',icon:'▤',name:'گزارش'}].map(n=><Pressable key={n.key} onPress={()=>{setTab(n.key);setSearch('');}} style={s.navItem}><Text style={[s.navIcon,tab===n.key&&s.navActive]}>{n.icon}</Text><Text style={[s.navText,tab===n.key&&s.navActive]}>{n.name}</Text></Pressable>)}</View>
     <Modal visible={modal} animationType="slide" transparent onRequestClose={()=>setModal(false)}>
       <KeyboardAvoidingView style={s.modalWrap} behavior={Platform.OS==='ios'?'padding':undefined}><View style={s.modal}>
         <View style={s.modalHead}><Text style={s.modalTitle}>{editing?'ویرایش معامله':'ثبت معامله جدید'}</Text><Pressable onPress={()=>setModal(false)}><Text style={s.close}>✕</Text></Pressable></View>
