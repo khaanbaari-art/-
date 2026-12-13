@@ -31,6 +31,8 @@ export default function App() {
   const [catName,setCatName] = useState('');
   const [catEditing,setCatEditing] = useState(null);
   const [period,setPeriod] = useState('all');
+  const [reportFrom,setReportFrom] = useState('');
+  const [reportTo,setReportTo] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -61,9 +63,10 @@ export default function App() {
     if(period==='day') return r.date===today();
     if(period==='month') return r.date.slice(0,7)===today().slice(0,7);
     if(period==='year') return r.date.slice(0,4)===today().slice(0,4);
+    if(period==='range') return (!reportFrom||r.date>=reportFrom)&&(!reportTo||r.date<=reportTo);
     if(period==='week') return moment(r.date,'jYYYY/jMM/jDD').isSame(moment(),'week');
     return true;
-  }),[records,period]);
+  }),[records,period,reportFrom,reportTo]);
   const reportTotals = useMemo(()=>reportRecords.reduce((a,r)=>{if(r.type==='income')a.income+=r.amount;else if(r.type==='expense')a.expense+=r.amount;else if(r.type==='transfer_out')a.out+=r.amount;else a.inn+=r.amount;return a;},{income:0,expense:0,out:0,inn:0}),[reportRecords]);
   reportTotals.profit=reportTotals.income-reportTotals.expense;
   reportTotals.cash=reportTotals.income-reportTotals.expense-reportTotals.out+reportTotals.inn;
@@ -152,7 +155,7 @@ export default function App() {
       {!records.length&&<Empty/>}
       <View style={s.actions}><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>پشتیبان‌گیری</Text></Pressable><Pressable style={s.secondary} onPress={exportPdf}><Text style={s.secondaryText}>گزارش PDF</Text></Pressable></View><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable><Pressable style={s.secondary} onPress={()=>openCategory()}><Text style={s.secondaryText}>مدیریت دسته‌بندی‌ها</Text></Pressable>
     </ScrollView>:tab==='reports'?<ScrollView contentContainerStyle={s.page}>
-      <Text style={s.section}>گزارش کل حساب</Text><View style={s.chips}>{[{key:'all',label:'همه'},{key:'day',label:'روزانه'},{key:'week',label:'هفتگی'},{key:'month',label:'ماهانه'},{key:'year',label:'سالانه'}].map(p=><Pressable key={p.key} onPress={()=>setPeriod(p.key)} style={[s.chip,period===p.key&&s.chipSelected]}><Text style={[s.chipText,period===p.key&&{color:'#fff'}]}>{p.label}</Text></Pressable>)}</View><View style={s.reportCard}><ReportLine title="مجموع درآمد" value={reportTotals.income}/><ReportLine title="مجموع مصارف" value={reportTotals.expense}/><ReportLine title="فایده خالص" value={reportTotals.profit}/><ReportLine title="پرداخت به صرافی" value={reportTotals.out}/><ReportLine title="دریافت از صرافی" value={reportTotals.inn}/><ReportLine title="صندوق نقدی" value={reportTotals.cash}/><ReportLine title="موجودی نزد صرافی" value={reportTotals.exchange}/><ReportLine title="موجودی کل" value={reportTotals.total}/></View>
+      <Text style={s.section}>گزارش کل حساب</Text><View style={s.chips}>{[{key:'all',label:'همه'},{key:'day',label:'روزانه'},{key:'week',label:'هفتگی'},{key:'month',label:'ماهانه'},{key:'year',label:'سالانه'},{key:'range',label:'بازه دلخواه'}].map(p=><Pressable key={p.key} onPress={()=>setPeriod(p.key)} style={[s.chip,period===p.key&&s.chipSelected]}><Text style={[s.chipText,period===p.key&&{color:'#fff'}]}>{p.label}</Text></Pressable>)}</View>{period==='range'&&<View style={s.chips}><TextInput style={[s.input,{flex:1,minWidth:130}]} value={reportFrom} onChangeText={setReportFrom} placeholder="از تاریخ: ۱۴۰۵/۰۱/۰۱"/><TextInput style={[s.input,{flex:1,minWidth:130}]} value={reportTo} onChangeText={setReportTo} placeholder="تا تاریخ: ۱۴۰۵/۱۲/۲۹"/></View>}<View style={s.reportCard}><ReportLine title="مجموع درآمد" value={reportTotals.income}/><ReportLine title="مجموع مصارف" value={reportTotals.expense}/><ReportLine title="فایده خالص" value={reportTotals.profit}/><ReportLine title="پرداخت به صرافی" value={reportTotals.out}/><ReportLine title="دریافت از صرافی" value={reportTotals.inn}/><ReportLine title="صندوق نقدی" value={reportTotals.cash}/><ReportLine title="موجودی نزد صرافی" value={reportTotals.exchange}/><ReportLine title="موجودی کل" value={reportTotals.total}/></View>
       <Text style={s.section}>گزارش دسته‌بندی درآمد و مصارف</Text>{[...new Set(reportRecords.filter(r=>r.type==='income'||r.type==='expense').map(r=>r.category))].map(c=>{const inc=reportRecords.filter(r=>r.category===c&&r.type==='income').reduce((a,r)=>a+r.amount,0);const exp=reportRecords.filter(r=>r.category===c&&r.type==='expense').reduce((a,r)=>a+r.amount,0);return <View key={c} style={s.reportCard}><Text style={s.rowTitle}>{c}</Text><ReportLine title="درآمد" value={inc}/><ReportLine title="مصارف" value={exp}/></View>;})}
       <Pressable style={s.primary} onPress={exportPdf}><Text style={s.primaryText}>تهیه گزارش PDF</Text></Pressable><Pressable style={s.secondary} onPress={createBackup}><Text style={s.secondaryText}>ساخت فایل پشتیبان</Text></Pressable><Pressable style={s.secondary} onPress={restoreBackup}><Text style={s.secondaryText}>بازیابی از فایل پشتیبان</Text></Pressable>
     </ScrollView>:<View style={s.page}>
